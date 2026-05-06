@@ -1,0 +1,25 @@
+# vmsec .gitignore
+
+# Generated reports (contain system info — don't commit)
+reports/
+
+# Temporary scan files
+/tmp/vmsec_*/
+
+# Python cache (if any tooling added)
+__pycache__/
+*.pyc
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test output
+*.log

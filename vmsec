@@ -1,0 +1,366 @@
+#!/usr/bin/env bash
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  vmsec - VM Security Scanner                                                ║
+# ║  Comprehensive security scanning & remediation for Kali Linux VMs           ║
+# ║  License : GPL v3                                                            ║
+# ║  Author  : vmsec contributors                                                ║
+# ║  Repo    : https://github.com/arif-offsec/vmsec                             ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+set -euo pipefail
+IFS=$'\n\t'
+
+# ─── Version & Paths ──────────────────────────────────────────────────────────
+export VMSEC_VERSION="1.0.0"
+export VMSEC_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+export VMSEC_LIB="${VMSEC_DIR}/lib"
+export VMSEC_SCANNERS="${VMSEC_DIR}/scanners"
+export VMSEC_CONF="${VMSEC_DIR}/conf/vmsec.conf"
+export VMSEC_REPORTS_DIR="${VMSEC_DIR}/reports"
+export VMSEC_TMP_DIR="/tmp/vmsec_$$"
+export VMSEC_LOG_FILE="/var/log/vmsec.log"
+export VMSEC_FINDINGS_FILE="${VMSEC_TMP_DIR}/findings.db"
+export VMSEC_SUGGESTIONS_FILE="${VMSEC_TMP_DIR}/suggestions.db"
+
+# ─── Load Libraries ───────────────────────────────────────────────────────────
+# shellcheck source=lib/utils.sh
+source "${VMSEC_LIB}/utils.sh"
+# shellcheck source=lib/config.sh
+source "${VMSEC_LIB}/config.sh"
+# shellcheck source=lib/installer.sh
+source "${VMSEC_LIB}/installer.sh"
+# shellcheck source=lib/reporter.sh
+source "${VMSEC_LIB}/reporter.sh"
+# shellcheck source=lib/remediator.sh
+source "${VMSEC_LIB}/remediator.sh"
+# shellcheck source=lib/suggester.sh
+source "${VMSEC_LIB}/suggester.sh"
+
+# ─── Setup ────────────────────────────────────────────────────────────────────
+_setup_runtime() {
+    mkdir -p "${VMSEC_TMP_DIR}" "${VMSEC_REPORTS_DIR}"
+    touch "${VMSEC_FINDINGS_FILE}" "${VMSEC_SUGGESTIONS_FILE}"
+    chmod 700 "${VMSEC_TMP_DIR}"
+    load_config
+}
+
+_cleanup() {
+    rm -rf "${VMSEC_TMP_DIR}" 2>/dev/null || true
+}
+trap _cleanup EXIT
+
+# ─── Usage ────────────────────────────────────────────────────────────────────
+usage() {
+    echo ""
+    echo -e "  ${WHITE}${BOLD}USAGE${NC}"
+    echo -e "    ${CYAN}vmsec${NC} <command> [options]"
+    echo ""
+    echo -e "  ${WHITE}${BOLD}COMMANDS${NC}"
+    echo -e "    ${GREEN}install${NC}              Install all required security tools"
+    echo -e "    ${GREEN}update${NC}               Update all installed security tools"
+    echo -e "    ${GREEN}scan${NC}                 Run full security scan (all modules)"
+    echo -e "    ${GREEN}scan --quick${NC}         Run quick scan (critical checks only)"
+    echo -e "    ${GREEN}scan --module NAME${NC}   Run a specific scanner module"
+    echo -e "    ${GREEN}report${NC}               Display the last generated report"
+    echo -e "    ${GREEN}report --html${NC}        Open the last HTML report"
+    echo -e "    ${GREEN}fix --auto${NC}           Automatically remediate all findings"
+    echo -e "    ${GREEN}fix --manual${NC}         Interactively remediate findings one by one"
+    echo -e "    ${GREEN}suggest --auto${NC}       Automatically apply all suggestions"
+    echo -e "    ${GREEN}suggest --manual${NC}     Interactively apply suggestions one by one"
+    echo -e "    ${GREEN}list-modules${NC}         List all available scanner modules"
+    echo -e "    ${GREEN}version${NC}              Show version information"
+    echo -e "    ${GREEN}help${NC}                 Show this help message"
+    echo ""
+    echo -e "  ${WHITE}${BOLD}EXAMPLES${NC}"
+    echo -e "    sudo vmsec install"
+    echo -e "    sudo vmsec scan"
+    echo -e "    sudo vmsec scan --quick"
+    echo -e "    sudo vmsec scan --module clamav"
+    echo -e "    sudo vmsec fix --auto"
+    echo -e "    sudo vmsec fix --manual"
+    echo -e "    sudo vmsec suggest --manual"
+    echo ""
+    echo -e "  ${WHITE}${BOLD}MAN PAGE${NC}"
+    echo -e "    man vmsec"
+    echo ""
+}
+
+# ─── List Modules ─────────────────────────────────────────────────────────────
+cmd_list_modules() {
+    print_banner
+    print_section "Available Scanner Modules"
+    echo ""
+    local modules=(
+        "clamav        │ Virus, trojan & malware detection (ClamAV)"
+        "rkhunter      │ Rootkit & backdoor scanner (rkhunter)"
+        "chkrootkit    │ Rootkit scanner – alternate engine (chkrootkit)"
+        "lynis         │ Full system security audit (Lynis)"
+        "processes     │ Suspicious process & keylogger detection"
+        "network       │ Open ports, active connections & C2 detection"
+        "crontabs      │ Malicious cron job detection"
+        "filesystem    │ Recently modified files & suspicious paths"
+        "users         │ Suspicious user accounts & privilege checks"
+        "services      │ Unnecessary / dangerous services"
+    )
+    for m in "${modules[@]}"; do
+        echo -e "    ${CYAN}$(echo "$m" | cut -d'│' -f1)${NC}│${DIM}$(echo "$m" | cut -d'│' -f2)${NC}"
+    done
+    echo ""
+}
+
+# ─── Scan Command ─────────────────────────────────────────────────────────────
+cmd_scan() {
+    local quick_mode=false
+    local specific_module=""
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --quick)   quick_mode=true ;;
+            --module)  specific_module="${2:-}"; shift ;;
+            *)         print_error "Unknown scan option: $1"; usage; exit 1 ;;
+        esac
+        shift
+    done
+
+    print_banner
+    print_info "Starting vmsec scan on: $(get_hostname)"
+    print_info "OS: $(get_os_info)"
+    print_info "Kernel: $(get_kernel)"
+    print_info "Date: $(get_readable_date)"
+    print_divider
+
+    # Define modules: name → script
+    declare -A ALL_MODULES=(
+        [clamav]="${VMSEC_SCANNERS}/scan_clamav.sh"
+        [rkhunter]="${VMSEC_SCANNERS}/scan_rkhunter.sh"
+        [chkrootkit]="${VMSEC_SCANNERS}/scan_chkrootkit.sh"
+        [lynis]="${VMSEC_SCANNERS}/scan_lynis.sh"
+        [processes]="${VMSEC_SCANNERS}/scan_processes.sh"
+        [network]="${VMSEC_SCANNERS}/scan_network.sh"
+        [crontabs]="${VMSEC_SCANNERS}/scan_crontabs.sh"
+        [filesystem]="${VMSEC_SCANNERS}/scan_filesystem.sh"
+        [users]="${VMSEC_SCANNERS}/scan_users.sh"
+        [services]="${VMSEC_SCANNERS}/scan_services.sh"
+    )
+
+    # Quick mode runs only high-impact modules
+    declare -A QUICK_MODULES=(
+        [clamav]="${VMSEC_SCANNERS}/scan_clamav.sh"
+        [rkhunter]="${VMSEC_SCANNERS}/scan_rkhunter.sh"
+        [processes]="${VMSEC_SCANNERS}/scan_processes.sh"
+        [network]="${VMSEC_SCANNERS}/scan_network.sh"
+    )
+
+    local -n MODULES_TO_RUN
+    if [[ -n "$specific_module" ]]; then
+        if [[ -z "${ALL_MODULES[$specific_module]+_}" ]]; then
+            print_error "Unknown module: $specific_module"
+            cmd_list_modules
+            exit 1
+        fi
+        run_scanner "$specific_module" "${ALL_MODULES[$specific_module]}"
+    elif [[ "$quick_mode" == "true" ]]; then
+        print_info "Running in QUICK mode (critical checks only)"
+        for mod in "${!QUICK_MODULES[@]}"; do
+            run_scanner "$mod" "${QUICK_MODULES[$mod]}"
+        done
+    else
+        print_info "Running FULL scan (all ${#ALL_MODULES[@]} modules)"
+        for mod in "${!ALL_MODULES[@]}"; do
+            run_scanner "$mod" "${ALL_MODULES[$mod]}"
+        done
+    fi
+
+    # Generate reports
+    generate_report
+    generate_html_report
+
+    # Show summary and offer fix/suggest
+    show_post_scan_menu
+}
+
+# ─── Run a Single Scanner ─────────────────────────────────────────────────────
+run_scanner() {
+    local name="$1"
+    local script="$2"
+
+    print_section "Module: $(echo "$name" | tr '[:lower:]' '[:upper:]')"
+
+    if [[ ! -f "$script" ]]; then
+        print_error "Scanner script not found: $script"
+        return 1
+    fi
+
+    if [[ ! -x "$script" ]]; then
+        chmod +x "$script"
+    fi
+
+    # Source the scanner so it can write to shared findings file
+    # shellcheck disable=SC1090
+    source "$script" || {
+        print_error "Scanner ${name} encountered an error."
+        record_finding "HIGH" "${name}" "Scanner ${name} failed to complete — results may be incomplete." "-" "no" ""
+    }
+}
+
+# ─── Post-Scan Menu ───────────────────────────────────────────────────────────
+show_post_scan_menu() {
+    local report_file
+    report_file=$(ls -t "${VMSEC_REPORTS_DIR}"/*.txt 2>/dev/null | head -1)
+    local total_findings
+    total_findings=$(wc -l < "${VMSEC_FINDINGS_FILE}" 2>/dev/null || echo "0")
+    local total_suggestions
+    total_suggestions=$(wc -l < "${VMSEC_SUGGESTIONS_FILE}" 2>/dev/null || echo "0")
+
+    print_section "Scan Complete"
+    echo -e "  ${GREEN}${BOLD}Results:${NC}"
+    echo -e "    Findings    : ${RED}${BOLD}${total_findings}${NC}"
+    echo -e "    Suggestions : ${YELLOW}${BOLD}${total_suggestions}${NC}"
+    echo -e "    Report      : ${CYAN}${report_file}${NC}"
+    echo ""
+
+    if [[ "$total_findings" -gt 0 ]]; then
+        print_section "REMEDIATION OPTIONS"
+        echo -e "  ${BOLD}Findings were detected. How would you like to proceed?${NC}"
+        echo ""
+        echo -e "  ${GREEN}[1]${NC} Automatic Remediation  — Fix all findings automatically (critical first)"
+        echo -e "  ${GREEN}[2]${NC} Manual Remediation     — Review and fix findings one by one"
+        echo -e "  ${GREEN}[3]${NC} Skip Remediation       — Review the report manually later"
+        echo ""
+        echo -ne "  ${YELLOW}Enter choice [1/2/3]:${NC} "
+        read -r choice
+        echo ""
+        case "$choice" in
+            1) cmd_fix "--auto" ;;
+            2) cmd_fix "--manual" ;;
+            3) print_info "Skipping remediation. Run: sudo vmsec fix --auto  OR  sudo vmsec fix --manual" ;;
+            *) print_warning "Invalid choice. Skipping remediation." ;;
+        esac
+    else
+        print_success "No critical findings detected."
+    fi
+
+    if [[ "$total_suggestions" -gt 0 ]]; then
+        print_section "SUGGESTION OPTIONS"
+        echo -e "  ${BOLD}${total_suggestions} suggestions are available. How would you like to proceed?${NC}"
+        echo ""
+        echo -e "  ${GREEN}[1]${NC} Automatic — Apply all must-do suggestions automatically"
+        echo -e "  ${GREEN}[2]${NC} Manual    — Review and apply suggestions one by one"
+        echo -e "  ${GREEN}[3]${NC} Skip      — Skip for now"
+        echo ""
+        echo -ne "  ${YELLOW}Enter choice [1/2/3]:${NC} "
+        read -r schoice
+        echo ""
+        case "$schoice" in
+            1) cmd_suggest "--auto" ;;
+            2) cmd_suggest "--manual" ;;
+            3) print_info "Skipping suggestions. Run: sudo vmsec suggest --auto  OR  sudo vmsec suggest --manual" ;;
+            *) print_warning "Invalid choice. Skipping suggestions." ;;
+        esac
+    fi
+}
+
+# ─── Fix Command ──────────────────────────────────────────────────────────────
+cmd_fix() {
+    local mode="${1:---manual}"
+    print_banner
+
+    if [[ ! -f "${VMSEC_FINDINGS_FILE}" ]] || [[ ! -s "${VMSEC_FINDINGS_FILE}" ]]; then
+        print_warning "No findings file found. Please run: sudo vmsec scan"
+        exit 1
+    fi
+
+    case "$mode" in
+        --auto)   remediate_auto ;;
+        --manual) remediate_manual ;;
+        *)        print_error "Unknown fix mode: $mode. Use --auto or --manual"; exit 1 ;;
+    esac
+}
+
+# ─── Suggest Command ──────────────────────────────────────────────────────────
+cmd_suggest() {
+    local mode="${1:---manual}"
+    print_banner
+
+    if [[ ! -f "${VMSEC_SUGGESTIONS_FILE}" ]] || [[ ! -s "${VMSEC_SUGGESTIONS_FILE}" ]]; then
+        print_warning "No suggestions file found. Please run: sudo vmsec scan"
+        exit 1
+    fi
+
+    case "$mode" in
+        --auto)   apply_suggestions_auto ;;
+        --manual) apply_suggestions_manual ;;
+        *)        print_error "Unknown suggest mode: $mode. Use --auto or --manual"; exit 1 ;;
+    esac
+}
+
+# ─── Report Command ───────────────────────────────────────────────────────────
+cmd_report() {
+    local mode="${1:-}"
+    local latest_txt
+    local latest_html
+    latest_txt=$(ls -t "${VMSEC_REPORTS_DIR}"/*.txt 2>/dev/null | head -1)
+    latest_html=$(ls -t "${VMSEC_REPORTS_DIR}"/*.html 2>/dev/null | head -1)
+
+    if [[ "$mode" == "--html" ]]; then
+        if [[ -f "$latest_html" ]]; then
+            print_info "Opening: $latest_html"
+            xdg-open "$latest_html" 2>/dev/null || \
+            sensible-browser "$latest_html" 2>/dev/null || \
+            print_info "HTML report is at: $latest_html"
+        else
+            print_error "No HTML report found. Run: sudo vmsec scan"
+        fi
+    else
+        if [[ -f "$latest_txt" ]]; then
+            cat "$latest_txt"
+        else
+            print_error "No report found. Run: sudo vmsec scan"
+            exit 1
+        fi
+    fi
+}
+
+# ─── Update Command ───────────────────────────────────────────────────────────
+cmd_update() {
+    print_banner
+    check_root
+    print_section "Updating all security tools"
+    update_all_tools
+}
+
+# ─── Version ──────────────────────────────────────────────────────────────────
+cmd_version() {
+    echo ""
+    echo -e "  ${CYAN}vmsec${NC} version ${WHITE}${BOLD}${VMSEC_VERSION}${NC}"
+    echo -e "  ${DIM}VM Security Scanner — GPL v3${NC}"
+    echo -e "  ${DIM}https://github.com/arif-offsec/vmsec${NC}"
+    echo ""
+}
+
+# ─── Main Entry Point ─────────────────────────────────────────────────────────
+main() {
+    _setup_runtime
+
+    local command="${1:-help}"
+    shift || true
+
+    case "$command" in
+        install)       check_root; install_all_tools "$@" ;;
+        update)        check_root; cmd_update "$@" ;;
+        scan)          check_root; cmd_scan "$@" ;;
+        report)        cmd_report "$@" ;;
+        fix)           check_root; cmd_fix "$@" ;;
+        suggest)       check_root; cmd_suggest "$@" ;;
+        list-modules)  cmd_list_modules ;;
+        version|-v|--version) cmd_version ;;
+        help|-h|--help) print_banner; usage ;;
+        *)
+            print_banner
+            print_error "Unknown command: '$command'"
+            usage
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

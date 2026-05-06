@@ -1,0 +1,409 @@
+.\" Manpage for vmsec — VM Security Scanner
+.\" Contact: https://github.com/arif-offsec/vmsec/issues
+.TH VMSEC 1 "2025" "vmsec 1.0.0" "VM Security Scanner"
+
+.SH NAME
+vmsec \- VM Security Scanner for Kali Linux virtual machines
+
+.SH SYNOPSIS
+.B vmsec
+.I <command>
+.RI [ options ]
+
+.SH DESCRIPTION
+.B vmsec
+is a comprehensive, open-source security scanning and remediation tool designed
+for Kali Linux virtual machines. It integrates multiple industry-standard
+open-source security tools into a single automated workflow, generating
+organized reports sorted by severity and providing both automatic and manual
+remediation options.
+
+.B vmsec
+is designed to keep malware, viruses, trojans, rootkits, keyloggers, spyware,
+ransomware, and other threats contained within the VM environment, and to detect
+and remove them if they do appear.
+
+.SH COMMANDS
+
+.TP
+.B install
+Install all required security tools (ClamAV, rkhunter, chkrootkit, Lynis, AIDE,
+auditd, UFW, fail2ban, unhide, nethogs, and more). Also performs post-install
+configuration: updates virus definitions, initializes rkhunter database, creates
+AIDE baseline, and enables UFW firewall.
+
+.TP
+.B update
+Update all installed security tools and refresh virus/rootkit definition
+databases to their latest versions.
+
+.TP
+.B scan
+Run a full security scan using all available modules. After scanning, generates
+both a text report and an HTML report, then prompts for remediation options.
+
+.TP
+.B scan \-\-quick
+Run a quick scan using only the highest-impact modules: ClamAV, rkhunter,
+processes, and network. Faster than a full scan, useful for routine checks.
+
+.TP
+.B scan \-\-module \fINAME\fR
+Run a single scanner module by name. Use
+.B list-modules
+to see all available modules.
+
+.TP
+.B report
+Display the most recently generated text report in the terminal.
+
+.TP
+.B report \-\-html
+Open the most recently generated HTML report in the default browser.
+
+.TP
+.B fix \-\-auto
+Automatically remediate all detected findings, prioritizing CRITICAL issues
+first, then HIGH, MEDIUM, and LOW. Only files in safe paths (/tmp, /var/tmp,
+~/Downloads, ~/.cache) are auto-deleted. System files are never auto-removed.
+
+.TP
+.B fix \-\-manual
+Interactively review each finding one by one and choose whether to apply the
+fix, skip it, view the fix command, or quit. Recommended for new users.
+
+.TP
+.B suggest \-\-auto
+Automatically apply all MUST-DO suggestions. SHOULD and OPTIONAL suggestions
+are skipped and can be reviewed separately with
+.B suggest \-\-manual\fR.
+
+.TP
+.B suggest \-\-manual
+Interactively review each suggestion one by one and choose whether to apply it.
+
+.TP
+.B list-modules
+List all available scanner modules with descriptions.
+
+.TP
+.B version
+Display version information.
+
+.TP
+.B help
+Display the help message and usage examples.
+
+.SH SCANNER MODULES
+
+.TP
+.B clamav
+Scans /home, /tmp, /var/tmp, /root, and /dev/shm using ClamAV for viruses,
+trojans, and malware. Auto-updates virus definitions before scanning.
+
+.TP
+.B rkhunter
+Runs rkhunter to detect rootkits, backdoors, local exploits, and suspicious
+file property changes. Checks hidden files in /tmp and /var/tmp.
+
+.TP
+.B chkrootkit
+Runs chkrootkit as a secondary rootkit scanner with a different detection
+engine. Detects LKM rootkits, packet sniffers, hidden processes.
+
+.TP
+.B lynis
+Performs a comprehensive system security audit using Lynis. Reports hardening
+index, configuration warnings, and security suggestions.
+
+.TP
+.B processes
+Detects suspicious processes, keyloggers, crypto miners, processes running from
+/tmp, processes with deleted executables, and suspicious kernel modules.
+
+.TP
+.B network
+Scans open ports, active connections, DNS configuration, ARP cache, promiscuous
+mode interfaces, and firewall status. Flags known C2/backdoor ports.
+
+.TP
+.B crontabs
+Audits all cron jobs for malicious entries, dangerous patterns (downloading and
+executing scripts, reverse shells, base64-encoded commands), and insecure
+cron file permissions.
+
+.TP
+.B filesystem
+Checks recently modified system binaries, SUID/SGID files, world-writable files,
+orphan files, files in temp directories, and runs AIDE file integrity check.
+
+.TP
+.B users
+Audits user accounts, UID-0 backdoors, empty passwords, sudo privileges,
+SSH authorized_keys, SSH configuration hardening, and file permissions on
+/etc/passwd and /etc/shadow.
+
+.TP
+.B services
+Identifies dangerous services (Telnet, RSH, TFTP), unnecessary services
+(CUPS, Bluetooth, Avahi), web/database servers left running, services running
+as root unnecessarily, and checks auditd and fail2ban status.
+
+.SH FINDINGS SEVERITY LEVELS
+
+Findings are sorted in all reports from most critical to least:
+
+.TP
+.B CRITICAL
+Immediate threat — system is likely actively compromised or at severe risk.
+Examples: active malware, rootkit detected, UID-0 backdoor account, C2 connection.
+
+.TP
+.B HIGH
+Serious issue that significantly increases risk or indicates probable compromise.
+Examples: dangerous port open, SSH root login enabled, unknown SUID binary.
+
+.TP
+.B MEDIUM
+Noteworthy issue that should be addressed but is not immediately dangerous.
+Examples: services running as root, weak SSH config, world-readable key file.
+
+.TP
+.B LOW
+Minor issue or informational finding worth reviewing.
+Examples: orphan files, every-minute cron job, non-critical permission issues.
+
+.TP
+.B INFO
+Informational output — no immediate action required.
+
+.SH SUGGESTION PRIORITY LEVELS
+
+.TP
+.B MUST-DO
+Applied automatically in
+.B suggest \-\-auto
+mode. Critical security improvements that should be implemented immediately.
+
+.TP
+.B SHOULD-DO
+Important security improvements that are strongly recommended but not urgent.
+
+.TP
+.B OPTIONAL
+Nice-to-have improvements that provide incremental security benefits.
+
+.SH REMEDIATION SAFETY
+
+.B vmsec
+is designed to never blindly destroy system files. The auto-remediation engine
+enforces the following safety rules:
+
+.IP \(bu 3
+Files are auto-deleted ONLY from designated safe paths: /tmp, /var/tmp,
+~/Downloads, ~/Desktop, ~/.cache
+.IP \(bu 3
+System binaries, configuration files, and anything outside safe paths require
+manual confirmation
+.IP \(bu 3
+All remediation actions are logged to a timestamped log file in the reports
+directory
+.IP \(bu 3
+Associated cache files in /tmp are cleaned after each remediation action
+.IP \(bu 3
+Kali Linux ships many offensive tools that trigger false positives in AV scanners
+— vmsec's remediator accounts for this by focusing auto-removal on suspicious
+locations rather than all findings blindly
+
+.SH REPORT FILES
+
+Reports are saved in the
+.B reports/
+directory (or as configured). Each scan generates:
+
+.TP
+.B vmsec_report_YYYY-MM-DD_HH-MM-SS.txt
+Plain text report, readable in terminal. Contains full findings and suggestions
+sorted by severity/priority.
+
+.TP
+.B vmsec_report_YYYY-MM-DD_HH-MM-SS.html
+Interactive HTML report with dark theme, color-coded severity badges, and
+full findings + suggestions.
+
+.TP
+.B remediation_YYYY-MM-DD_HH-MM-SS.log
+Log of all remediation actions taken (what was fixed, what failed, what was
+skipped).
+
+.SH CONFIGURATION
+
+.B vmsec
+reads its configuration from
+.B conf/vmsec.conf
+in the installation directory, or from
+.B /etc/vmsec/vmsec.conf
+if installed system-wide.
+
+Key configuration options:
+
+.TP
+.B VMSEC_REPORT_FORMAT
+Output format: txt, html, or both (default: both)
+
+.TP
+.B VMSEC_AUTO_UPDATE_DEFS
+Update virus/rootkit definitions before each scan (default: yes)
+
+.TP
+.B VMSEC_CLAMAV_EXTRA_OPTS
+Extra arguments passed to clamscan
+
+.TP
+.B VMSEC_RECENT_DAYS
+How many days define a "recently modified" system file (default: 7)
+
+.SH EXAMPLES
+
+.TP
+Install all security tools:
+.B sudo vmsec install
+
+.TP
+Run a full scan:
+.B sudo vmsec scan
+
+.TP
+Run a quick scan:
+.B sudo vmsec scan \-\-quick
+
+.TP
+Scan only with ClamAV:
+.B sudo vmsec scan \-\-module clamav
+
+.TP
+Auto-fix all findings:
+.B sudo vmsec fix \-\-auto
+
+.TP
+Review and fix manually:
+.B sudo vmsec fix \-\-manual
+
+.TP
+Apply all must-do suggestions automatically:
+.B sudo vmsec suggest \-\-auto
+
+.TP
+Review suggestions one by one:
+.B sudo vmsec suggest \-\-manual
+
+.TP
+View latest report:
+.B vmsec report
+
+.TP
+Open HTML report in browser:
+.B vmsec report \-\-html
+
+.TP
+Update all tools:
+.B sudo vmsec update
+
+.SH FILES
+.TP
+.B ./vmsec
+Main executable
+.TP
+.B ./lib/
+Core library files (utils, config, installer, reporter, remediator, suggester)
+.TP
+.B ./scanners/
+Individual scanner modules
+.TP
+.B ./conf/vmsec.conf
+Configuration file
+.TP
+.B ./reports/
+Generated scan reports and remediation logs
+.TP
+.B /var/log/vmsec.log
+Runtime log file (requires root)
+
+.SH INTEGRATED TOOLS
+
+vmsec integrates the following open-source security tools:
+
+.IP \(bu 3
+.B ClamAV
+(GPL v2) — Cisco Talos — Antivirus engine
+.IP \(bu 3
+.B rkhunter
+(GPL v2) — Rootkit Hunter project
+.IP \(bu 3
+.B chkrootkit
+(BSD-like) — chkrootkit.org
+.IP \(bu 3
+.B Lynis
+(GPL v3) — CISOfy — System security audit
+.IP \(bu 3
+.B AIDE
+(GPL v2) — File integrity monitoring
+.IP \(bu 3
+.B auditd
+(GPL v2) — Linux Audit Daemon
+.IP \(bu 3
+.B UFW
+(GPL v3) — Uncomplicated Firewall
+.IP \(bu 3
+.B fail2ban
+(GPL v2) — Brute force protection
+.IP \(bu 3
+.B unhide
+(GPL v3) — Hidden process detector
+.IP \(bu 3
+.B nethogs
+(GPL v2) — Per-process network monitor
+.IP \(bu 3
+.B ss / netstat / lsof
+(GPL) — Network analysis tools
+
+.SH IMPORTANT NOTES
+
+.IP \(bu 3
+vmsec must be run with
+.B root privileges
+(sudo) for all scan and fix operations.
+.IP \(bu 3
+Kali Linux ships with many offensive security tools (Metasploit, Aircrack-ng,
+Nmap scripts, etc.) that will trigger antivirus false positives. These findings
+in /usr/share/, /opt/, and /usr/bin/ are expected and can be ignored.
+Focus on findings in /tmp/, /home/, and unknown process names.
+.IP \(bu 3
+Always review findings before applying
+.B fix \-\-auto\fR.
+.IP \(bu 3
+Running vmsec inside a VM does
+.B not
+replace securing the VMware host settings (shared folders, clipboard,
+drag-and-drop). Both layers of protection are needed.
+
+.SH BUGS
+Report bugs at: https://github.com/arif-offsec/vmsec/issues
+
+.SH AUTHOR
+vmsec contributors. See AUTHORS file.
+
+.SH LICENSE
+GPL v3 — https://www.gnu.org/licenses/gpl-3.0.html
+
+.SH SEE ALSO
+.BR clamscan (1),
+.BR rkhunter (8),
+.BR chkrootkit (8),
+.BR lynis (8),
+.BR aide (1),
+.BR auditctl (8),
+.BR ufw (8),
+.BR fail2ban-client (1),
+.BR ss (8),
+.BR lsof (8)
