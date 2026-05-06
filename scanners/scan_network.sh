@@ -32,8 +32,8 @@ declare -A DANGEROUS_PORTS=(
 
 for port in "${!DANGEROUS_PORTS[@]}"; do
     if grep -qE ":${port}\b" "$NET_LOG" 2>/dev/null; then
-        local service_desc="${DANGEROUS_PORTS[$port]}"
-        local process
+service_desc="${DANGEROUS_PORTS[$port]}"
+process
         process=$(grep -E ":${port}\b" "$NET_LOG" | awk '{print $NF}' | head -1)
         record_finding "CRITICAL" "network" \
             "Dangerous port ${port} is OPEN (${service_desc}) — Process: ${process}" \
@@ -48,19 +48,19 @@ ESTAB_LOG="${VMSEC_TMP_DIR}/established.log"
 ss -tupn state established 2>/dev/null > "$ESTAB_LOG" || \
     netstat -tupn 2>/dev/null | grep ESTABLISHED > "$ESTAB_LOG"
 
-local ext_conn_count=0
+ext_conn_count=0
 while IFS= read -r line; do
     # Skip header and loopback
     echo "$line" | grep -qE "^(Netid|State|Local)" && continue
     echo "$line" | grep -qE "127\.0\.0\.|::1" && continue
 
-    local remote_addr
+remote_addr
     remote_addr=$(echo "$line" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+' | tail -1)
-    local remote_ip
+remote_ip
     remote_ip=$(echo "$remote_addr" | cut -d':' -f1)
-    local remote_port
+remote_port
     remote_port=$(echo "$remote_addr" | cut -d':' -f2)
-    local proc
+proc
     proc=$(echo "$line" | awk '{print $NF}' | grep -oE '"[^"]+"' | head -1 | tr -d '"')
 
     if [[ -z "$remote_ip" ]]; then continue; fi
@@ -73,7 +73,7 @@ while IFS= read -r line; do
     ((ext_conn_count++))
 
     # Flag very suspicious ports
-    local severity="LOW"
+severity="LOW"
     if echo "$remote_port" | grep -qE "^(4444|31337|1337|12345|6666|6667|1524|65535)$"; then
         severity="CRITICAL"
         record_finding "$severity" "network" \
@@ -97,7 +97,7 @@ fi
 
 # ─── 3. DNS Hijacking Check ───────────────────────────────────────────────────
 print_step "Checking DNS configuration for hijacking..."
-local dns_servers
+dns_servers
 dns_servers=$(cat /etc/resolv.conf 2>/dev/null | grep "^nameserver" | awk '{print $2}')
 print_info "Current DNS servers: $(echo $dns_servers | tr '\n' ' ')"
 
@@ -117,7 +117,7 @@ for dns in $dns_servers; do
 done
 
 # Check for DNS spoofing in /etc/hosts
-local hosts_suspicious
+hosts_suspicious
 hosts_suspicious=$(grep -vE "^(#|127\.|::1|fe80|0\.0\.0\.0|$)" /etc/hosts 2>/dev/null | \
     grep -vE "^(localhost|ip6)" | head -20)
 
@@ -150,7 +150,7 @@ if is_tool_installed ufw; then
         print_success "UFW firewall is active."
     fi
 elif is_tool_installed iptables; then
-    local iptables_rules
+iptables_rules
     iptables_rules=$(iptables -L 2>/dev/null | grep -c "ACCEPT\|DROP\|REJECT")
     if [[ "$iptables_rules" -lt 3 ]]; then
         record_finding "MEDIUM" "network" \
@@ -174,7 +174,7 @@ fi
 
 # ─── 5. ARP Cache Check ───────────────────────────────────────────────────────
 print_step "Checking ARP cache for poisoning indicators..."
-local arp_dups
+arp_dups
 arp_dups=$(arp -n 2>/dev/null | awk '{print $3}' | sort | uniq -d)
 if [[ -n "$arp_dups" ]]; then
     while IFS= read -r dup_mac; do
@@ -188,7 +188,7 @@ fi
 
 # ─── 6. Promiscuous Mode Check ────────────────────────────────────────────────
 print_step "Checking for network interfaces in promiscuous mode (sniffers)..."
-local promisc_ifaces
+promisc_ifaces
 promisc_ifaces=$(ip link show 2>/dev/null | grep -i "promisc" | grep -v "^[[:space:]]" | awk '{print $2}' | tr -d ':')
 
 if [[ -n "$promisc_ifaces" ]]; then

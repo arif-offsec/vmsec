@@ -6,7 +6,7 @@
 print_step "Scanning cron jobs for malicious entries..."
 
 CRON_LOG="${VMSEC_TMP_DIR}/crontabs.log"
-> "$CRON_LOG"
+: > "$CRON_LOG"
 
 # ─── Gather All Cron Sources ──────────────────────────────────────────────────
 declare -a CRON_FILES=(
@@ -38,10 +38,10 @@ for cron_path in "${CRON_FILES[@]}"; do
 done
 
 # Also grab user crontabs
-local users
+users
 users=$(cut -d: -f1 /etc/passwd 2>/dev/null)
 for user in $users; do
-    local user_cron
+user_cron
     user_cron=$(crontab -l -u "$user" 2>/dev/null)
     if [[ -n "$user_cron" ]]; then
         echo "### USER CRONTAB: $user ###" >> "$CRON_LOG"
@@ -64,27 +64,27 @@ declare -A SUSPICIOUS_CRON_PATTERNS=(
     ["crontab -r"]="Cron removing crontab — self-deletion after persistence"
 )
 
-local found_suspicious=false
+found_suspicious=false
 for pattern in "${!SUSPICIOUS_CRON_PATTERNS[@]}"; do
-    local description="${SUSPICIOUS_CRON_PATTERNS[$pattern]}"
-    local matches
+description="${SUSPICIOUS_CRON_PATTERNS[$pattern]}"
+matches
     matches=$(grep -nE "$pattern" "$CRON_LOG" 2>/dev/null | grep -v "^#" | head -5)
 
     if [[ -n "$matches" ]]; then
         found_suspicious=true
         while IFS= read -r match; do
-            local context
+context
             context=$(echo "$match" | sed 's/###.*###//g' | xargs)
             [[ -z "$context" ]] && continue
 
-            local severity="HIGH"
+severity="HIGH"
             if echo "$pattern" | grep -qE "rm -rf|dd if=|>>/etc/passwd|iptables -F"; then
                 severity="CRITICAL"
             fi
 
             # Try to find the source file
-            local source_file="-"
-            local current_file=""
+source_file="-"
+current_file=""
             while IFS= read -r log_line; do
                 if echo "$log_line" | grep -q "^### FILE:"; then
                     current_file=$(echo "$log_line" | sed 's/### FILE: //;s/ ###//')
@@ -107,7 +107,7 @@ done
 print_step "Checking cron file permissions..."
 for cron_path in "${CRON_FILES[@]}"; do
     if [[ -f "$cron_path" ]]; then
-        local perms
+perms
         perms=$(stat -c "%a" "$cron_path" 2>/dev/null)
         if [[ "$perms" =~ [67][0-7][0-7]$ ]] || [[ "$perms" == "777" ]]; then
             record_finding "HIGH" "crontabs" \
@@ -119,7 +119,7 @@ for cron_path in "${CRON_FILES[@]}"; do
 done
 
 # ─── Check for * * * * * (every-minute) crons ─────────────────────────────────
-local every_minute
+every_minute
 every_minute=$(grep -E "^\*[[:space:]]+\*[[:space:]]+\*[[:space:]]+\*[[:space:]]+\*" "$CRON_LOG" 2>/dev/null | \
     grep -v "^#" | head -10)
 

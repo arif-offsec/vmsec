@@ -36,8 +36,8 @@ SCAN_TARGETS=(
 
 CLAMAV_LOG="${VMSEC_TMP_DIR}/clamav_output.log"
 INFECTED_LOG="${VMSEC_TMP_DIR}/clamav_infected.log"
-> "$CLAMAV_LOG"
-> "$INFECTED_LOG"
+: > "$CLAMAV_LOG"
+: > "$INFECTED_LOG"
 
 for target in "${SCAN_TARGETS[@]}"; do
     if [[ ! -d "$target" ]]; then
@@ -55,7 +55,7 @@ for target in "${SCAN_TARGETS[@]}"; do
         "$target" \
         >> "$CLAMAV_LOG" 2>/dev/null &
 
-    local clamav_pid=$!
+clamav_pid=$!
     spinner "$clamav_pid" "Scanning ${target}"
     wait "$clamav_pid"
 done
@@ -65,12 +65,12 @@ if grep -q "FOUND" "$CLAMAV_LOG" 2>/dev/null; then
     grep "FOUND" "$CLAMAV_LOG" > "$INFECTED_LOG"
 
     while IFS= read -r line; do
-        local filepath
+filepath
         filepath=$(echo "$line" | awk -F': ' '{print $1}')
-        local threat
+threat
         threat=$(echo "$line" | awk -F': ' '{print $2}' | sed 's/ FOUND//')
 
-        local severity="HIGH"
+severity="HIGH"
         if echo "$threat" | grep -qiE "trojan|ransomware|rootkit|backdoor"; then
             severity="CRITICAL"
         fi
@@ -82,7 +82,7 @@ if grep -q "FOUND" "$CLAMAV_LOG" 2>/dev/null; then
             "shred -u -z '${filepath}' 2>/dev/null || rm -f '${filepath}'"
     done < "$INFECTED_LOG"
 
-    local count
+count
     count=$(wc -l < "$INFECTED_LOG")
     print_critical "ClamAV found ${count} infected file(s)!"
 else
@@ -97,7 +97,7 @@ if ! systemctl is-active clamav-daemon &>/dev/null; then
 fi
 
 # Check definition age
-local db_info
+db_info
 db_info=$(clamscan --version 2>/dev/null | head -1)
 print_info "ClamAV version: ${db_info}"
 

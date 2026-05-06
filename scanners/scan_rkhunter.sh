@@ -35,7 +35,7 @@ rkhunter \
     --logfile "$RKHUNTER_LOG" \
     2>/dev/null &
 
-local rk_pid=$!
+rk_pid=$!
 spinner "$rk_pid" "Running rkhunter rootkit scan"
 wait "$rk_pid" || true  # rkhunter exits non-zero when it finds warnings — that's normal
 
@@ -48,14 +48,14 @@ if [[ ! -f "$RKHUNTER_LOG" ]]; then
 fi
 
 # Parse warnings
-local warning_count=0
+warning_count=0
 while IFS= read -r line; do
     # Skip empty lines and headers
     [[ -z "$line" || "$line" =~ ^\[  ]] || true
 
     if echo "$line" | grep -qiE "warning|found|suspect"; then
         ((warning_count++))
-        local severity="HIGH"
+severity="HIGH"
 
         if echo "$line" | grep -qiE "rootkit|trojan|backdoor|hidden"; then
             severity="CRITICAL"
@@ -64,14 +64,14 @@ while IFS= read -r line; do
         fi
 
         # Extract file path if present
-        local location="-"
-        local filepath
+location="-"
+filepath
         filepath=$(echo "$line" | grep -oE '/[a-zA-Z0-9/_.-]+' | head -1)
         if [[ -n "$filepath" ]]; then
             location="$filepath"
         fi
 
-        local clean_line
+clean_line
         clean_line=$(echo "$line" | sed 's/\[.*\]//g' | xargs)
 
         record_finding "$severity" "rkhunter" \
@@ -83,7 +83,7 @@ while IFS= read -r line; do
 done < "$RKHUNTER_LOG"
 
 # Check for rootkit-specific findings
-local rootkit_count
+rootkit_count
 rootkit_count=$(grep -ciE "rootkit" "$RKHUNTER_LOG" 2>/dev/null || echo "0")
 if [[ "$rootkit_count" -gt 0 ]]; then
     record_finding "CRITICAL" "rkhunter" \
@@ -92,7 +92,7 @@ if [[ "$rootkit_count" -gt 0 ]]; then
 fi
 
 # Check hidden files in /tmp and /dev
-local hidden_in_tmp
+hidden_in_tmp
 hidden_in_tmp=$(find /tmp /var/tmp -name ".*" -not -name ".." 2>/dev/null | head -10)
 if [[ -n "$hidden_in_tmp" ]]; then
     while IFS= read -r hf; do

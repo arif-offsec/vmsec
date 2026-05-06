@@ -17,7 +17,7 @@ if is_tool_installed unhide; then
     if grep -qiE "hidden|found" "$UNHIDE_LOG" 2>/dev/null; then
         while IFS= read -r line; do
             if echo "$line" | grep -qiE "hidden|found"; then
-                local pid_info
+pid_info
                 pid_info=$(echo "$line" | xargs)
                 record_finding "CRITICAL" "processes" \
                     "Hidden process detected: ${pid_info}" \
@@ -46,13 +46,13 @@ declare -a MALICIOUS_PATTERNS=(
     "wiretap" "sniffy"                                     # Sniffers
 )
 
-local suspicious_found=false
+suspicious_found=false
 for pattern in "${MALICIOUS_PATTERNS[@]}"; do
     if grep -qiE "$pattern" "$PROC_LOG" 2>/dev/null; then
-        local matching_procs
+matching_procs
         matching_procs=$(grep -iE "$pattern" "$PROC_LOG" | head -3)
         while IFS= read -r proc; do
-            local pid
+pid
             pid=$(echo "$proc" | awk '{print $2}')
             record_finding "CRITICAL" "processes" \
                 "Suspicious process matching pattern '${pattern}': ${proc}" \
@@ -67,16 +67,21 @@ done
 
 # ─── 3. Processes Running from /tmp or /dev/shm ───────────────────────────────
 print_step "Checking for processes running from suspicious locations..."
-local suspicious_paths
-suspicious_paths=$(ls -la /proc/*/exe 2>/dev/null | \
-    grep -E "-> .*/tmp/|-> .*/dev/shm/|-> .*/var/tmp/" | \
-    head -20)
+suspicious_paths
+suspicious_paths=$(
+    for exe_link in /proc/*/exe; do
+        target=$(readlink "$exe_link" 2>/dev/null) || continue
+        if echo "$target" | grep -qE "/tmp/|/dev/shm/|/var/tmp/"; then
+            echo "$exe_link -> $target"
+        fi
+    done | head -20
+)
 
 if [[ -n "$suspicious_paths" ]]; then
     while IFS= read -r line; do
-        local proc_path
+proc_path
         proc_path=$(echo "$line" | awk '{print $NF}')
-        local proc_pid
+proc_pid
         proc_pid=$(echo "$line" | grep -oE '/proc/[0-9]+' | grep -oE '[0-9]+')
 
         record_finding "CRITICAL" "processes" \
@@ -92,11 +97,11 @@ fi
 print_step "Checking for keyloggers..."
 
 # Check for processes accessing /dev/input
-local input_snoopers
+input_snoopers
 input_snoopers=$(lsof /dev/input/* 2>/dev/null | grep -v "^COMMAND" | head -10)
 if [[ -n "$input_snoopers" ]]; then
     while IFS= read -r line; do
-        local cmd pid user
+cmd pid user
         cmd=$(echo "$line" | awk '{print $1}')
         pid=$(echo "$line" | awk '{print $2}')
         user=$(echo "$line" | awk '{print $3}')
@@ -129,13 +134,13 @@ fi
 
 # ─── 5. High CPU Processes (potential cryptominer) ────────────────────────────
 print_step "Checking for high CPU usage processes (potential miners)..."
-local high_cpu_procs
+high_cpu_procs
 high_cpu_procs=$(ps aux --sort=-%cpu 2>/dev/null | \
     awk 'NR>1 && $3>80 {print $0}' | head -5)
 
 if [[ -n "$high_cpu_procs" ]]; then
     while IFS= read -r line; do
-        local proc_cmd proc_pid proc_cpu
+proc_cmd proc_pid proc_cpu
         proc_cmd=$(echo "$line" | awk '{print $11}')
         proc_pid=$(echo "$line" | awk '{print $2}')
         proc_cpu=$(echo "$line" | awk '{print $3}')
@@ -154,14 +159,21 @@ fi
 
 # ─── 6. Processes with Deleted Executables ────────────────────────────────────
 print_step "Checking for processes with deleted executables..."
-local deleted_exe
-deleted_exe=$(ls -la /proc/*/exe 2>/dev/null | grep "(deleted)" | head -10)
+deleted_exe
+deleted_exe=$(
+    for exe_link in /proc/*/exe; do
+        target=$(readlink "$exe_link" 2>/dev/null) || continue
+        if echo "$target" | grep -q "(deleted)"; then
+            echo "$exe_link -> $target"
+        fi
+    done | head -10
+)
 
 if [[ -n "$deleted_exe" ]]; then
     while IFS= read -r line; do
-        local del_pid
+del_pid
         del_pid=$(echo "$line" | grep -oE '/proc/[0-9]+' | grep -oE '[0-9]+')
-        local del_path
+del_path
         del_path=$(echo "$line" | awk '{print $NF}')
 
         record_finding "HIGH" "processes" \
@@ -175,7 +187,7 @@ fi
 
 # ─── 7. Loaded Kernel Modules (LKM rootkit check) ────────────────────────────
 print_step "Checking loaded kernel modules..."
-local module_count
+module_count
 module_count=$(lsmod 2>/dev/null | wc -l)
 print_info "Loaded kernel modules: ${module_count}"
 

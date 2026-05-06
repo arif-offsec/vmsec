@@ -11,7 +11,8 @@ IFS=$'\n\t'
 
 # ─── Version & Paths ──────────────────────────────────────────────────────────
 export VMSEC_VERSION="1.0.0"
-export VMSEC_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+export VMSEC_DIR
+VMSEC_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 export VMSEC_LIB="${VMSEC_DIR}/lib"
 export VMSEC_SCANNERS="${VMSEC_DIR}/scanners"
 export VMSEC_CONF="${VMSEC_DIR}/conf/vmsec.conf"
@@ -150,7 +151,6 @@ cmd_scan() {
         [network]="${VMSEC_SCANNERS}/scan_network.sh"
     )
 
-    local -n MODULES_TO_RUN
     if [[ -n "$specific_module" ]]; then
         if [[ -z "${ALL_MODULES[$specific_module]+_}" ]]; then
             print_error "Unknown module: $specific_module"

@@ -30,7 +30,8 @@ remediate_auto() {
     }' "${VMSEC_FINDINGS_FILE}" | sort -t'|' -k1,1n | cut -d'|' -f2-)
 
     local fixed=0 skipped=0 failed=0 total=0
-    local log_file="${VMSEC_REPORTS_DIR}/remediation_$(get_timestamp).log"
+    local log_file
+    log_file="${VMSEC_REPORTS_DIR}/remediation_$(get_timestamp).log"
 
     echo "" | tee "$log_file"
     print_info "Remediation log: $log_file"
@@ -114,7 +115,8 @@ remediate_manual() {
 
     local total fixed skipped failed
     total=0; fixed=0; skipped=0; failed=0
-    local log_file="${VMSEC_REPORTS_DIR}/remediation_manual_$(get_timestamp).log"
+    local log_file
+    log_file="${VMSEC_REPORTS_DIR}/remediation_manual_$(get_timestamp).log"
 
     while IFS='|' read -r sev module desc location remediable remedy; do
         ((total++))
@@ -236,8 +238,9 @@ _clean_caches() {
 
     # If a file in /tmp was removed, also clean related temp files
     if echo "$location" | grep -qE "^/tmp|^/var/tmp"; then
-        find /tmp /var/tmp -name "*.cache" -o -name "*.lock" -o -name "*.pid" \
-            2>/dev/null | xargs rm -f 2>/dev/null || true
+        find /tmp /var/tmp \
+            \( -name "*.cache" -o -name "*.lock" -o -name "*.pid" \) \
+            -exec rm -f {} + 2>/dev/null || true
         echo "[CACHE] Cleaned /tmp and /var/tmp cache files" >> "$log_file"
     fi
 

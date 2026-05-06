@@ -30,7 +30,7 @@ lynis audit system \
     --logfile "$LYNIS_LOG" \
     --report-file "$LYNIS_REPORT" \
     2>/dev/null &
-local lynis_pid=$!
+lynis_pid=$!
 spinner "$lynis_pid" "Running Lynis system audit"
 wait "$lynis_pid" || true
 
@@ -41,7 +41,7 @@ if [[ ! -f "$LYNIS_REPORT" ]]; then
 fi
 
 # Extract hardening index / score
-local hardening_index
+hardening_index
 hardening_index=$(grep "hardening_index" "$LYNIS_REPORT" 2>/dev/null | cut -d'=' -f2 | head -1)
 if [[ -n "$hardening_index" ]]; then
     print_info "Lynis Hardening Index: ${hardening_index}/100"
@@ -60,11 +60,11 @@ fi
 
 # Parse warnings from lynis log
 if [[ -f "$LYNIS_LOG" ]]; then
-    local warning_count=0
+warning_count=0
     while IFS= read -r line; do
         if echo "$line" | grep -qE "^\[WARNING\]|^Warning:"; then
             ((warning_count++))
-            local clean
+clean
             clean=$(echo "$line" | sed 's/\[WARNING\]//;s/Warning://g' | xargs)
             record_finding "MEDIUM" "lynis" \
                 "Lynis warning: ${clean}" \
@@ -79,15 +79,15 @@ fi
 
 # Parse suggestions from lynis report
 if [[ -f "$LYNIS_REPORT" ]]; then
-    local suggestion_count=0
+suggestion_count=0
     while IFS= read -r line; do
         if echo "$line" | grep -qE "^suggestion\["; then
             ((suggestion_count++))
-            local sug_text
+sug_text
             sug_text=$(echo "$line" | cut -d'=' -f2- | tr -d '[]' | xargs)
 
             # Determine priority based on keywords
-            local priority="OPTIONAL"
+priority="OPTIONAL"
             if echo "$sug_text" | grep -qiE "firewall|ssh|root|password|kernel|update|patch"; then
                 priority="MUST"
             elif echo "$sug_text" | grep -qiE "permission|log|audit|service|mount"; then
@@ -95,8 +95,7 @@ if [[ -f "$LYNIS_REPORT" ]]; then
             fi
 
             # Extract possible test ID as command reference
-            local test_id
-            test_id=$(echo "$line" | grep -oE '\[([A-Z]+-[0-9]+)\]' | head -1 | tr -d '[]')
+test_id
 
             record_suggestion "$priority" "lynis" \
                 "${sug_text}" \

@@ -20,7 +20,7 @@ CHKROOTKIT_LOG="${VMSEC_TMP_DIR}/chkrootkit.log"
 
 print_step "Running chkrootkit scan..."
 chkrootkit 2>/dev/null > "$CHKROOTKIT_LOG" &
-local ck_pid=$!
+ck_pid=$!
 spinner "$ck_pid" "Running chkrootkit"
 wait "$ck_pid" || true
 
@@ -29,15 +29,15 @@ if [[ ! -f "$CHKROOTKIT_LOG" ]]; then
     return 0
 fi
 
-local infected_count=0
+infected_count=0
 
 while IFS= read -r line; do
     # chkrootkit marks positives with "INFECTED"
     if echo "$line" | grep -q "INFECTED"; then
         ((infected_count++))
-        local check_name
+check_name
         check_name=$(echo "$line" | awk '{print $1}')
-        local detail
+detail
         detail=$(echo "$line" | sed "s/^${check_name}//g" | xargs)
 
         record_finding "CRITICAL" "chkrootkit" \
@@ -47,7 +47,7 @@ while IFS= read -r line; do
 
     # Suspicious findings (not definitive but worth noting)
     if echo "$line" | grep -qiE "suspicious|warning"; then
-        local clean
+clean
         clean=$(echo "$line" | xargs)
         record_finding "MEDIUM" "chkrootkit" \
             "chkrootkit suspicious finding: ${clean}" \
@@ -56,7 +56,7 @@ while IFS= read -r line; do
 
     # Hidden processes (sign of rootkit)
     if echo "$line" | grep -qiE "hidden process"; then
-        local hline
+hline
         hline=$(echo "$line" | xargs)
         record_finding "HIGH" "chkrootkit" \
             "chkrootkit: ${hline}" \
@@ -73,7 +73,7 @@ if grep -qiE "lkm|kernel module" "$CHKROOTKIT_LOG" 2>/dev/null; then
 fi
 
 # Check for packet sniffers (sign of network monitoring malware)
-local sniffer_line
+sniffer_line
 sniffer_line=$(grep -i "sniffer" "$CHKROOTKIT_LOG" 2>/dev/null | grep -v "not found" | head -1)
 if [[ -n "$sniffer_line" ]]; then
     record_finding "HIGH" "chkrootkit" \

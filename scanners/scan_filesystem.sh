@@ -5,23 +5,22 @@
 
 print_step "Scanning filesystem for suspicious files and integrity issues..."
 
-FS_LOG="${VMSEC_TMP_DIR}/filesystem.log"
 
 # ─── 1. Recently Modified System Files ────────────────────────────────────────
 print_step "Checking recently modified system binaries (last 7 days)..."
-local recently_modified
+recently_modified
 recently_modified=$(find /bin /sbin /usr/bin /usr/sbin /lib /usr/lib \
     -mtime -7 -type f 2>/dev/null | head -20)
 
 if [[ -n "$recently_modified" ]]; then
-    local count
+count
     count=$(echo "$recently_modified" | wc -l)
     print_warning "${count} system binaries modified in the last 7 days."
 
     while IFS= read -r f; do
-        local mod_time
+mod_time
         mod_time=$(stat -c "%y" "$f" 2>/dev/null | cut -d'.' -f1)
-        local file_owner
+file_owner
         file_owner=$(stat -c "%U" "$f" 2>/dev/null)
 
         record_finding "MEDIUM" "filesystem" \
@@ -34,7 +33,7 @@ fi
 
 # ─── 2. Files in /tmp and /var/tmp ────────────────────────────────────────────
 print_step "Scanning /tmp and /var/tmp for suspicious files..."
-local tmp_files
+tmp_files
 tmp_files=$(find /tmp /var/tmp -type f \
     \( -name "*.sh" -o -name "*.py" -o -name "*.pl" -o \
        -name "*.php" -o -name "*.elf" -o -name "*.bin" \
@@ -43,10 +42,10 @@ tmp_files=$(find /tmp /var/tmp -type f \
 
 if [[ -n "$tmp_files" ]]; then
     while IFS= read -r f; do
-        local ftype
+ftype
         ftype=$(file -b "$f" 2>/dev/null | head -c50)
 
-        local severity="MEDIUM"
+severity="MEDIUM"
         if echo "$ftype" | grep -qiE "ELF|executable"; then
             severity="HIGH"
         fi
@@ -81,9 +80,9 @@ declare -a LEGIT_SUID=(
     "/sbin/mount.nfs"
 )
 
-local unknown_suid_count=0
+unknown_suid_count=0
 while IFS= read -r suid_file; do
-    local is_legit=false
+is_legit=false
     for legit in "${LEGIT_SUID[@]}"; do
         if [[ "$suid_file" == "$legit" ]]; then
             is_legit=true
@@ -93,7 +92,7 @@ while IFS= read -r suid_file; do
 
     if [[ "$is_legit" == "false" ]]; then
         ((unknown_suid_count++))
-        local suid_owner
+suid_owner
         suid_owner=$(stat -c "%U" "$suid_file" 2>/dev/null)
         record_finding "HIGH" "filesystem" \
             "Unknown SUID/SGID binary: ${suid_file} (owner: ${suid_owner}) — may be used for privilege escalation." \
@@ -102,7 +101,7 @@ while IFS= read -r suid_file; do
     fi
 done < "$SUID_LOG"
 
-local total_suid
+total_suid
 total_suid=$(wc -l < "$SUID_LOG" 2>/dev/null || echo 0)
 print_info "SUID/SGID files: ${total_suid} total, ${unknown_suid_count} unknown."
 
@@ -112,7 +111,7 @@ fi
 
 # ─── 4. World-Writable Files in Sensitive Locations ──────────────────────────
 print_step "Checking for world-writable files in sensitive locations..."
-local world_writable
+world_writable
 world_writable=$(find /etc /bin /sbin /usr/bin /usr/sbin \
     -type f -perm -o+w 2>/dev/null | head -10)
 
@@ -129,13 +128,13 @@ fi
 
 # ─── 5. Files with No Owner ───────────────────────────────────────────────────
 print_step "Checking for orphan files (no valid owner)..."
-local orphan_files
+orphan_files
 orphan_files=$(find / -nouser -o -nogroup \
     -not -path "/proc/*" -not -path "/sys/*" \
     2>/dev/null | head -15)
 
 if [[ -n "$orphan_files" ]]; then
-    local orphan_count
+orphan_count
     orphan_count=$(echo "$orphan_files" | wc -l)
     print_warning "${orphan_count} orphan files found."
     while IFS= read -r f; do
@@ -154,7 +153,7 @@ if is_tool_installed aide; then
         AIDE_OUT="${VMSEC_TMP_DIR}/aide_check.log"
         aide --check 2>/dev/null > "$AIDE_OUT" || true
 
-        local aide_changed
+aide_changed
         aide_changed=$(grep -cE "^(Added|Changed|Removed)" "$AIDE_OUT" 2>/dev/null || echo "0")
 
         if [[ "$aide_changed" -gt 0 ]]; then
@@ -179,7 +178,7 @@ fi
 
 # ─── 7. Suspicious Files in Home ──────────────────────────────────────────────
 print_step "Scanning home directories for suspicious files..."
-local suspicious_home
+suspicious_home
 suspicious_home=$(find /home /root \
     \( -name "*.elf" -o -name "*.bin" -o -name "id_rsa*" \
        -o -name "*.pem" -o -name "*.key" -o -name "*.p12" \) \
@@ -187,9 +186,9 @@ suspicious_home=$(find /home /root \
 
 if [[ -n "$suspicious_home" ]]; then
     while IFS= read -r f; do
-        local ftype
+ftype
         ftype=$(file -b "$f" 2>/dev/null | head -c40)
-        local severity="LOW"
+severity="LOW"
         if echo "$ftype" | grep -qiE "ELF|executable"; then
             severity="HIGH"
         fi

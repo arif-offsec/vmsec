@@ -24,7 +24,8 @@ apply_suggestions_auto() {
     sorted_suggestions=$(awk -F'|' '$1=="MUST"' "${VMSEC_SUGGESTIONS_FILE}")
 
     local applied=0 failed=0 skipped=0
-    local log_file="${VMSEC_REPORTS_DIR}/suggestions_$(get_timestamp).log"
+    local log_file
+    log_file="${VMSEC_REPORTS_DIR}/suggestions_$(get_timestamp).log"
 
     while IFS='|' read -r priority module desc cmd; do
         echo ""
@@ -82,7 +83,8 @@ apply_suggestions_manual() {
 
     local total applied skipped failed
     total=0; applied=0; skipped=0; failed=0
-    local log_file="${VMSEC_REPORTS_DIR}/suggestions_manual_$(get_timestamp).log"
+    local log_file
+    log_file="${VMSEC_REPORTS_DIR}/suggestions_manual_$(get_timestamp).log"
 
     while IFS='|' read -r priority module desc cmd; do
         ((total++))

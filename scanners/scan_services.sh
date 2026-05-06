@@ -11,7 +11,7 @@ systemctl list-units --type=service --state=running --no-legend --no-pager \
     2>/dev/null > "$SERVICES_LOG" || \
     service --status-all 2>/dev/null | grep '+' > "$SERVICES_LOG"
 
-local running_count
+running_count
 running_count=$(wc -l < "$SERVICES_LOG" 2>/dev/null || echo 0)
 print_info "Running services: ${running_count}"
 
@@ -41,7 +41,7 @@ declare -A DANGEROUS_SERVICES=(
 )
 
 for svc in "${!DANGEROUS_SERVICES[@]}"; do
-    local reason="${DANGEROUS_SERVICES[$svc]}"
+reason="${DANGEROUS_SERVICES[$svc]}"
     if systemctl is-active "$svc" &>/dev/null || \
        grep -qiE "^${svc}[[:space:]]" "$SERVICES_LOG" 2>/dev/null; then
         record_finding "HIGH" "services" \
@@ -68,7 +68,7 @@ declare -A UNNECESSARY_SERVICES=(
 )
 
 for svc in "${!UNNECESSARY_SERVICES[@]}"; do
-    local reason="${UNNECESSARY_SERVICES[$svc]}"
+reason="${UNNECESSARY_SERVICES[$svc]}"
     if systemctl is-active "$svc" &>/dev/null; then
         record_finding "LOW" "services" \
             "Unnecessary service running: ${svc} — ${reason}" \
@@ -82,8 +82,7 @@ done
 
 # ─── 4. Services Running as Root That Shouldn't ───────────────────────────────
 print_step "Checking services running as root unnecessarily..."
-local root_services
-root_services=$(ps aux 2>/dev/null | awk '$1=="root" && $11!~/^\[/ {print $11}' | sort -u | head -30)
+root_services
 
 declare -a SHOULD_NOT_BE_ROOT=(
     "nginx" "apache2" "httpd" "lighttpd"  # Web servers
@@ -169,7 +168,7 @@ fi
 
 # ─── 10. UFW / Firewall Final Check ──────────────────────────────────────────
 if is_tool_installed ufw; then
-    local ufw_status
+ufw_status
     ufw_status=$(ufw status 2>/dev/null | head -1)
     print_info "UFW status: ${ufw_status}"
 fi
